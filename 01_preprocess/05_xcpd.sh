@@ -14,12 +14,13 @@
 #
 # Tham số đã chốt (PROJECT_SUMMARY mục 3 và review mục 5), --mode none nên phải khai báo đủ:
 #   CIFTI fsLR-91k, atlas 4S256Parcels (dùng index 1–200 = Schaefer-200), 36P, despike,
-#   censor FD > 0.5 mm, loại run còn < 240 s sau censor, band-pass 0.01–0.08 Hz (cần cho ALFF),
+#   censor FD > 0.5 mm, --min-time 60 (chỉ bỏ run hỏng hẳn), band-pass 0.01–0.08 Hz (cần cho ALFF),
 #   không smoothing, output censored (FC tính trên frame thật, không nội suy).
 #   ALFF: XCP-D chạy --skip alff (hàm ALFF của XCP-D mất ~11 giờ CPU cho run 973 volume), ALFF tính
 #   ngay sau đó bằng 05b_alff.py: cùng công thức, vài giây.
-#   Loại (ghi <sub>.excluded, không phải lỗi): còn < 240 s sạch (mặc định XCP-D), hoặc
-#   > 30% frame bị cắt (Rutherford et al. 2026; XCPD_MAX_CENSORED). Output của run > 30% vẫn giữ.
+#   KHÔNG loại subject ở bước này (chốt 2026-11-29): xử lý hết, ngưỡng loại (vd ≤ 30% frame bị cắt và
+#   ≥ 180 s sạch; sensitivity 240 s / 5 phút) áp ở 02_features từ bảng QC (05c_xcpd_qc.py).
+#   <sub>.done ghi censored= và clean_s=; <sub>.excluded chỉ khi XCP-D bỏ run vì còn < 60 s sạch.
 # Mỗi container chỉ thấy đúng thư mục fMRIPrep của subject đó (khỏi index cả 500 subject).
 set -euo pipefail
 SELF=$(readlink -f "$0")
@@ -63,7 +64,7 @@ one() {
         --atlases 4S256Parcels --min-coverage 0.5 \
         -p 36P --despike y --smoothing 0 \
         --dummy-scans auto \
-        -f 0.5 --censor-between 0 --min-time 240 --output-type censored \
+        -f 0.5 --censor-between 0 --min-time "$MIN_TIME" --output-type censored \
         --lower-bpf 0.01 --upper-bpf 0.08 --bpf-order 2 \
         --skip alff \
         "${mf[@]}" \
@@ -76,30 +77,27 @@ one() {
         rm -rf "${WRK:?}/$sub"
         check_censored "$sub"
     elif grep -q 'No runs survived high-motion outlier scrubbing' "$log"; then
-        # không phải lỗi: còn < 240 s sạch sau censor → loại theo quy tắc, ghi vào .excluded
+        # không phải lỗi: còn < MIN_TIME s sạch, XCP-D không xử lý được → ghi .excluded
         grep -o 'survive high-motion outlier scrubbing ([0-9.]*)' "$log" | head -1 > "$LOGD/$sub.excluded"
         rm -rf "${WRK:?}/$sub"
-        echo "$(date '+%F %T') LOẠI    $sub  (< 240 s sạch sau censor)" | tee -a "$LOGD/_progress.log"
+        echo "$(date '+%F %T') LOẠI    $sub  (< $MIN_TIME s sạch sau censor)" | tee -a "$LOGD/_progress.log"
     else
         touch "$LOGD/$sub.failed"
         echo "$(date '+%F %T') LỖI     $sub  (xem $log)" | tee -a "$LOGD/_progress.log"
     fi
 }
 
-MAX_CENSORED=${XCPD_MAX_CENSORED:-0.30}   # Rutherford et al. 2026: loại run có > 30% frame bị censor
+MIN_TIME=${XCPD_MIN_TIME:-60}   # giây; chỉ để bỏ run hỏng hẳn, ngưỡng thật áp ở 02_features
 
-check_censored() {  # sau XCP-D: > MAX_CENSORED frame bị cắt → .excluded (giữ output), ngược lại → .done
-    local o frac
+check_censored() {  # sau XCP-D: ghi .done kèm tỷ lệ frame bị cắt và số giây sạch (không loại ở đây)
+    local o j frac clean
     o=$(ls "$OUT/$1"/func/*_outliers.tsv | head -1)
     # cột 'denoising' = 1 là frame bị cắt; tỷ lệ trên số volume sau dummy scan
     frac=$(awk -F'\t' 'NR==1{for(i=1;i<=NF;i++) if($i=="denoising") c=i; next} {n++; k+=($c>0)} END{printf "%.3f", k/n}' "$o")
-    if awk -v f="$frac" -v m="$MAX_CENSORED" 'BEGIN{exit !(f>m)}'; then
-        echo "censored $frac > $MAX_CENSORED" > "$LOGD/$1.excluded"
-        echo "$(date '+%F %T') LOẠI    $1  ($frac frame bị cắt > $MAX_CENSORED)" | tee -a "$LOGD/_progress.log"
-    else
-        echo "$(date '+%F %T') censored=$frac" > "$LOGD/$1.done"
-        echo "$(date '+%F %T') XONG    $1  (censored $frac)" | tee -a "$LOGD/_progress.log"
-    fi
+    j=$(ls "$OUT/$1"/func/*_stat-alff_desc-lomb_bold.json | head -1)
+    clean=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(round(d['NFramesKept']*d['RepetitionTime'],1))" "$j")
+    echo "$(date '+%F %T') censored=$frac clean_s=$clean" > "$LOGD/$1.done"
+    echo "$(date '+%F %T') XONG    $1  (censored $frac, sạch $clean s)" | tee -a "$LOGD/_progress.log"
 }
 
 alff() {  # ALFF từ output đã denoise + censor của XCP-D (01_preprocess/05b_alff.py), vài giây/subject
