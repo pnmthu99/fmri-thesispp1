@@ -22,13 +22,22 @@ echo "--- BIDS gộp ---"
 if [[ -f $TABLES_DIR/group_labels.tsv ]]; then
     tail -n +2 "$TABLES_DIR/group_labels.tsv" | cut -f2 | sort | uniq -c | sed 's/^/  /'
 fi
-echo "  tổng: $(ls -d "$BIDS_DIR"/sub-* 2>/dev/null | wc -l) subject"
+echo "  tổng: $(ls -d "$BIDS_DIR"/sub-* 2>/dev/null | wc -l) subject (đã chọn cho fMRIPrep: $(grep -c . "$WORK/selection/subjects_fmriprep.txt" 2>/dev/null))"
 
+NB=$(ls -d "$BIDS_DIR"/sub-* 2>/dev/null | wc -l)
+SEL=$WORK/selection/subjects_fmriprep.txt                  # subject đã chọn ở 03b (509)
+NS=$( [[ -f $SEL ]] && grep -c . "$SEL" || echo "$NB")
 for step in mriqc fmriprep xcp_d; do
     L=$LOG_DIR/$step
     [[ -d $L ]] || continue
+    case $step in
+        mriqc) tot=$NB; cname=mriqc_ ;;        # MRIQC chạy trên toàn bộ BIDS
+        fmriprep) tot=$NS; cname=fmriprep_ ;;  # fMRIPrep/XCP-D chỉ chạy subject đã chọn
+        xcp_d) tot=$NS; cname=xcpd_ ;;
+    esac
+    ex=$(ls "$L"/*.excluded 2>/dev/null | wc -l)
     echo "--- $step ---"
-    echo "  xong: $(ls "$L"/*.done 2>/dev/null | wc -l) / $(ls -d "$BIDS_DIR"/sub-* | wc -l)   lỗi: $(ls "$L"/*.failed 2>/dev/null | wc -l)   đang chạy: $(docker ps --format '{{.Names}}' 2>/dev/null | grep -c "^${step}_")"
+    echo "  xong: $(ls "$L"/*.done 2>/dev/null | wc -l) / $tot   lỗi: $(ls "$L"/*.failed 2>/dev/null | wc -l)$( ((ex)) && echo "   loại (<60 s sạch): $ex")   đang chạy: $(docker ps --format '{{.Names}}' 2>/dev/null | grep -c "^$cname")"
     [[ -f $L/_progress.log ]] && tail -3 "$L/_progress.log" | sed 's/^/  /'
 done
 
