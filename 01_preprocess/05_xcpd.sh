@@ -30,7 +30,7 @@ THREADS=${XCPD_THREADS:-4}
 MEM_GB=${XCPD_MEM_GB:-16}
 JOBS=${XCPD_JOBS:-3}
 MFILT=${XCPD_MOTION_FILTER:-none}
-FMP=$DERIV_DIR/fmriprep
+FMP=${XCPD_FMP:-$DERIV_DIR/fmriprep}   # XCPD_FMP: thư mục fMRIPrep khác (chỉ để chạy thử)
 OUT=${XCPD_OUT:-$DERIV_DIR/xcp_d}
 WRK=$WORK_TMP/xcp_d
 LOGD=$LOG_DIR/xcp_d
@@ -45,6 +45,7 @@ one() {
     [[ -d $FMP/$sub ]] || { echo "Chưa có output fMRIPrep cho $sub"; return 1; }
     rm -f "$LOGD/$sub.failed"
     mkdir -p "$WRK/$sub"
+    local src; src=$(fmp_source "$sub")
 
     local mf=(--motion-filter-type "$MFILT")
     # notch cho nhịp thở người lớn (12–18 lần/phút), theo ví dụ trong tài liệu XCP-D / Fair et al. 2020
@@ -55,7 +56,7 @@ one() {
         -u "$(id -u):$(id -g)" -e HOME=/tmp -e TEMPLATEFLOW_HOME=/templateflow \
         --cpus "$THREADS" --memory "${MEM_GB}g" \
         -v "$FMP/dataset_description.json":/fmriprep/dataset_description.json:ro \
-        -v "$FMP/$sub":/fmriprep/$sub:ro \
+        -v "$src":/fmriprep/$sub:ro \
         -v "$OUT":/out -v "$WRK/$sub":/work \
         -v "$FS_LICENSE":/license.txt:ro -v "$WORK/templateflow":/templateflow \
         "$IMG_XCPD" /fmriprep /out participant \
@@ -76,6 +77,7 @@ one() {
         >"$log" 2>&1 && alff "$sub" >>"$log" 2>&1; then
         rm -rf "${WRK:?}/$sub"
         check_censored "$sub"
+        drop_volume "$sub"
     elif grep -q 'No runs survived high-motion outlier scrubbing' "$log"; then
         # không phải lỗi: còn < MIN_TIME s sạch, XCP-D không xử lý được → ghi .excluded
         grep -o 'survive high-motion outlier scrubbing ([0-9.]*)' "$log" | head -1 > "$LOGD/$sub.excluded"
@@ -98,6 +100,35 @@ check_censored() {  # sau XCP-D: ghi .done kèm tỷ lệ frame bị cắt và s
     clean=$(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(round(d['NFramesKept']*d['RepetitionTime'],1))" "$j")
     echo "$(date '+%F %T') censored=$frac clean_s=$clean" > "$LOGD/$1.done"
     echo "$(date '+%F %T') XONG    $1  (censored $frac, sạch $clean s)" | tee -a "$LOGD/_progress.log"
+}
+
+# ---- Ảnh BOLD thể tích MNI (…_space-MNI152NLin6Asym_res-2_desc-preproc_bold.nii.gz, ~1.2 GB/subject) ----
+# XCP-D chạy CIFTI không đọc dữ liệu file này, chỉ cần nó TỒN TẠI để chọn không gian thể tích cho báo cáo
+# (xcp_d/utils/bids.py::_select_cifti_volspace). Đã kiểm 2026-12-02 trên sub-10663: thay bằng boldref
+# cho ra 28/28 file y hệt từng bit. Vì vậy (chốt 2026-12-02, do quota 500 GB):
+#   - XCP-D xong (.done) → xóa file này (giữ .json, boldref, mask, xfm để fMRIPrep chạy lại phần BOLD
+#     ~1 giờ/subject nếu sau này cần phân tích thể tích). XCPD_KEEP_VOLUME=1 để giữ.
+#   - Chạy lại XCP-D khi file đã xóa → dựng bản sao hard link trong $WRK/<sub>/fmp, đặt boldref vào tên
+#     đó; derivatives/fmriprep không bao giờ chứa file giả.
+VOL_GLOB='func/*_space-MNI152NLin6Asym_res-2_desc-preproc_bold.nii.gz'
+
+fmp_source() {  # in ra thư mục fMRIPrep của subject để mount vào XCP-D
+    local sub=$1 d=$FMP/$1 f
+    compgen -G "$d/$VOL_GLOB" >/dev/null && { echo "$d"; return; }
+    local sh=$WRK/$sub/fmp; rm -rf "$sh"; cp -al "$d" "$sh"
+    for f in "$sh"/func/*_space-MNI152NLin6Asym_res-2_boldref.nii.gz; do
+        ln "$f" "${f%_boldref.nii.gz}_desc-preproc_bold.nii.gz"
+    done
+    echo "$sh"
+}
+
+drop_volume() {
+    [[ -n ${XCPD_OUT:-} || -n ${XCPD_KEEP_VOLUME:-} ]] && return 0
+    [[ -f $LOGD/$1.done ]] || return 0
+    local f n=0
+    for f in "$FMP/$1"/$VOL_GLOB; do [[ -f $f ]] && { n=$((n + $(stat -c %s "$f"))); rm -f "$f"; }; done
+    (( n )) && echo "$(date '+%F %T') xóa BOLD thể tích MNI $1 ($((n / 1000000)) MB)" >> "$LOGD/_dropped_volume.log"
+    return 0
 }
 
 alff() {  # ALFF từ output đã denoise + censor của XCP-D (01_preprocess/05b_alff.py), vài giây/subject
@@ -124,6 +155,9 @@ fmriprep_done() { ls "$LOG_DIR"/fmriprep/*.done 2>/dev/null | xargs -rn1 basenam
 case "${1:-}" in
     --one)          one "$2"; exit 0 ;;
     --alff)         shift; for s in "$@"; do alff "$s"; done; exit 0 ;;   # chỉ tính lại ALFF
+    --drop-volume)  # xóa BOLD thể tích MNI của mọi subject đã xong XCP-D
+                    for f in "$LOGD"/*.done; do drop_volume "$(basename "$f" .done)"; done
+                    echo "Đã xóa: $(wc -l < "$LOGD/_dropped_volume.log" 2>/dev/null || echo 0) subject (log: $LOGD/_dropped_volume.log)"; exit 0 ;;
     --list)         mapfile -t SUBS < <(grep -v '^\s*$' "$2"); run_queue "${SUBS[@]}" ;;
     --retry-failed) mapfile -t SUBS < <(ls "$LOGD"/*.failed 2>/dev/null | xargs -rn1 basename | sed 's/\.failed$//')
                     rm -f "$LOGD"/*.failed; run_queue "${SUBS[@]}" ;;
