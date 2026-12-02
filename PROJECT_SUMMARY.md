@@ -167,6 +167,8 @@ Lưu ý cho giai đoạn feature: code MIND (github.com/isebenius/MIND) mới đ
 
 - **Hết quota (2026-12-02)**: user thupnm chạm 500 GB khoảng 09:00 → fMRIPrep không ghi được file trung gian, 10 subject treo/lỗi (`FileNotFoundError …result_*.pklz`), công cụ của Claude cũng không ghi được output. Xử lý 15:10: dừng hàng đợi, xóa `derivatives/_pilot_nostc/` (25 GB, không cần so sánh STC) và work dir của job hỏng (18 GB), chạy lại hàng đợi `adni:fmriprep2` (10 job, 346 subject còn lại gồm 19 lỗi), `adni:xcpd2` (`--follow`); xóa BOLD thể tích MNI của 163 subject đã xong XCP-D (198 GB, log `logs/xcp_d/_dropped_volume.log`). Sau đó dùng 279 GB.
 
+- **Hậu quả quota (2026-12-02 20:45)**: quota đầy lúc 09:21; FreeSurfer của các subject đang chạy ghi ra file 0 byte (vd `surf/rh.white`, `mri/transforms/talairach.m3z`, 09:21–09:32) → chạy lại thì lỗi `ERROR: reading ../surf/rh.white` (sub-2351, 2389, 2403). 8 subject có bước FreeSurfer chạy trong lúc đầy quota (sub-2324, 2351, 2357, 2373, 2389, 2391, 2396, 2403) → chạy lại TỪ ĐẦU (`selection/rerun_quota.txt`, tmux `adni:fmriprep-fix`, 2 job; hàng đợi chính giảm còn 8 rồi tự trả về 10 khi xong). FreeSurfer/output/log cũ cách ly ở `work/_quota_corrupt/` (xóa khi chạy lại xong). sub-2180, 2233 xong FreeSurfer trước 09:21 → giữ.
+
 Việc tiếp theo:
 1. Chốt 7 điểm review ở trên (chờ người dùng).
 2. (Đã bỏ) Xem bằng mắt MRIQC. Thay bằng xem báo cáo fMRIPrep của subject có vấn đề sau khi chạy.
