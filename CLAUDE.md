@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Luận văn: ADNI (CN/MCI/AD), MIND + FC/ALFF → normative model và Graph Transformer chẩn đoán/tiên lượng.
+Dự án: ADNI (CN/MCI/AD), MIND + FC/ALFF → normative model và Graph Transformer chẩn đoán/tiên lượng.
 Người dùng viết tiếng Việt, trả lời bằng tiếng Việt.
 
 ## Đọc trước khi làm gì
