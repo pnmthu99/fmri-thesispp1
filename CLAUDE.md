@@ -12,7 +12,7 @@ Người dùng viết tiếng Việt, trả lời bằng tiếng Việt.
 - **Dữ liệu ADNI: chỉ đọc metadata** (tên file, JSON, bảng), không đọc nội dung ảnh. `/shared-data/adni_sfmri` chỉ đọc.
 - **Version cố định đến hết dự án**: `nipreps/mriqc:24.0.2`, `nipreps/fmriprep:25.2.7`, `pennlinc/xcp_d:26.3.0`. Đổi tham số XCP-D làm đổi `ConfigurationHash` (xem summary).
 - Máy dùng chung: tối đa `MAX_CPUS=26`, `MAX_MEM_GB=100`. Không có Slurm/Apptainer, chỉ Docker, luôn chạy `-u $(id -u):$(id -g)`.
-- **Việc dài chạy trong tmux phiên `adni`**, mỗi việc một cửa sổ (`tmux new-window -d -t adni -n <tên> "...; exec bash"`). Không chặn chờ job dài: trả lời trước, kiểm tra ở lượt sau.
+- **Việc dài chạy trong tmux phiên `adni`**, mỗi việc một cửa sổ (`tmux new-window -d -t adni -n <tên> "...; exec bash"`). Đóng cửa sổ luôn ghi rõ tên: `tmux kill-window -t adni:=<tên>`; `kill-window` không có `-t` đóng cửa sổ đang active (2026-12-03 đã lỡ đóng `xcpd2`, XCP-D dừng 2 ngày). Không chặn chờ job dài: trả lời trước, kiểm tra ở lượt sau.
 - Script phải chạy lại được: trạng thái từng subject là file `logs/<bước>/<sub>.done|.failed|.excluded`; có `.done` thì bỏ qua.
 - **Lưu trữ**: không giữ BOLD thể tích MNI; `05_xcpd.sh` tự xóa sau khi XCP-D xong (`XCPD_KEEP_VOLUME=1` để giữ). Xóa/ghi đè dữ liệu khác phải hỏi người dùng trước.
 - Ghi quyết định và sự cố mới vào `PROJECT_SUMMARY.md` (có ngày), commit + push lên `main`.

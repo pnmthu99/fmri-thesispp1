@@ -39,6 +39,11 @@ for step in mriqc fmriprep xcp_d; do
     echo "--- $step ---"
     echo "  xong: $(ls "$L"/*.done 2>/dev/null | wc -l) / $tot   lỗi: $(ls "$L"/*.failed 2>/dev/null | wc -l)$( ((ex)) && echo "   loại (<60 s sạch): $ex")   đang chạy: $(docker ps --format '{{.Names}}' 2>/dev/null | grep -c "^$cname")"
     [[ -f $L/_progress.log ]] && tail -3 "$L/_progress.log" | sed 's/^/  /'
+    if [[ $step == xcp_d ]] && ! pgrep -u "$(id -u)" -f "05_xcpd.sh --follow" >/dev/null; then
+        nf=$(ls "$LOG_DIR"/fmriprep/*.done 2>/dev/null | wc -l)
+        nx=$(ls "$L"/*.{done,excluded} 2>/dev/null | wc -l)
+        (( nf > nx )) && echo "  !! CẢNH BÁO: vòng XCP-D --follow KHÔNG chạy, $((nf - nx)) subject xong fMRIPrep đang chờ XCP-D"
+    fi
 done
 
 echo "--- Máy ---"

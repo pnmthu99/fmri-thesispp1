@@ -169,6 +169,8 @@ Lưu ý cho giai đoạn feature: code MIND (github.com/isebenius/MIND) mới đ
 
 - **Hậu quả quota (2026-12-02 20:45)**: quota đầy lúc 09:21; FreeSurfer của các subject đang chạy ghi ra file 0 byte (vd `surf/rh.white`, `mri/transforms/talairach.m3z`, 09:21–09:32) → chạy lại thì lỗi `ERROR: reading ../surf/rh.white` (sub-2351, 2389, 2403). 8 subject có bước FreeSurfer chạy trong lúc đầy quota (sub-2324, 2351, 2357, 2373, 2389, 2391, 2396, 2403) → chạy lại TỪ ĐẦU (`selection/rerun_quota.txt`, tmux `adni:fmriprep-fix`, 2 job; hàng đợi chính giảm còn 8 rồi tự trả về 10 khi xong). FreeSurfer/output/log cũ cách ly ở `work/_quota_corrupt/` (xóa khi chạy lại xong). sub-2180, 2233 xong FreeSurfer trước 09:21 → giữ.
 
+- **XCP-D dừng 2026-12-03 21:44 → 12-05 21:09**: lệnh `tmux kill-window` (không có `-t`) gửi vào `fmriprep-fix` đã đóng cửa sổ active `xcpd2` cùng vòng `--follow`. fMRIPrep không bị ảnh hưởng. Chạy lại `adni:xcpd2` (2 job) xử lý tồn đọng ~97 subject; `status.sh` nay cảnh báo khi vòng `--follow` không chạy.
+
 Việc tiếp theo:
 1. Chốt 7 điểm review ở trên (chờ người dùng).
 2. (Đã bỏ) Xem bằng mắt MRIQC. Thay bằng xem báo cáo fMRIPrep của subject có vấn đề sau khi chạy.
