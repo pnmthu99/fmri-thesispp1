@@ -91,6 +91,11 @@ b = b[cols].sort_values(['RID', 'scan_date'])
 stamp = datetime.date.today().strftime('%Y%m%d')
 csv = f'{OUT}/extra_scans_{stamp}.csv'
 b.to_csv(csv, index=False)
+# tách theo chẩn đoán lúc chụp (để tải theo nhóm như các tarball trước)
+for lab, name in [('AD', 'ad'), ('MCI', 'mci'), ('CN', 'cn'), (None, 'unknown_dx')]:
+    part = b[b.dx.isna()] if lab is None else b[b.dx == lab]
+    part.to_csv(f'{OUT}/extra_scans_{stamp}_{name}.csv', index=False)
+    print(f'  {name}: {len(part)} lần chụp, {part.RID.nunique()} RID, use=diagnosis {int((part.use == "diagnosis").sum())}')
 
 d = b[b.use == 'diagnosis']
 print(f'{b.RID.nunique()} RID, {len(b)} lần chụp (BOLD+T1 cùng ngày); dùng cho chẩn đoán: {len(d)}')
