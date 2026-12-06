@@ -12,10 +12,10 @@ else
 fi
 
 echo "--- Giải nén ---"
-for g in ad mci cn; do
-    if   [[ -f $RAW_DIR/${g}_bids/.extract_done ]]; then echo "  $g: xong ($(cat "$RAW_DIR/${g}_bids/.extract_done"))"
-    elif [[ -d $RAW_DIR/${g}_bids ]];               then echo "  $g: ĐANG chạy, đã có $(du -sh "$RAW_DIR/${g}_bids" | cut -f1)"
-    else                                                 echo "  $g: chưa"; fi
+for d in "$RAW_DIR"/*_bids*/; do
+    g=$(basename "$d")
+    if [[ -f $d/.extract_done ]]; then echo "  $g: xong ($(cat "$d/.extract_done"))"
+    else                               echo "  $g: ĐANG chạy hoặc dừng giữa chừng, đã có $(du -sh "$d" | cut -f1)"; fi
 done
 
 echo "--- BIDS gộp ---"

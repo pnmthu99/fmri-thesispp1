@@ -199,3 +199,6 @@ Lưu ý dữ liệu ADNI: Claude chỉ đọc metadata (tên file, JSON, bảng)
 - MIND: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10400419/ và https://github.com/isebenius/MIND
 - fMRIPrep: https://fmriprep.org/en/stable/usage.html
 - XCP-D: https://xcp-d.readthedocs.io/en/latest/
+
+- **Bộ CN và tập train normative (chốt 2026-12-06)**: 638 RID CN (cn_bids_one + cn_bids_two), 634 có chẩn đoán CN lúc chụp. **Tiền xử lý cả 638**, lọc lúc train: bỏ **64 người về sau chuyển MCI/AD** khỏi tập train normative (giữ làm nhóm "CN chuyển bệnh" cho tiên lượng; thời gian từ lần chụp tới lần MCI/AD đầu: trung vị 3.0 năm, ≤ 1 năm 14, 1–3 năm 17, 3–5 năm 11, > 5 năm 22; 5 người về sau AD; 4 người lần khám cuối lại là CN). Giữ 306 người theo dõi < 2 năm; độ nhạy chỉ dùng CN theo dõi đủ lâu. CN đi fMRIPrep ngay sau AD/MCI hiện tại, trước bộ AD/MCI tải thêm.
+- **Giải nén CN (2026-12-06 21:24)**: 2 tarball cùng thư mục gốc `cn_bids/` (11 RID có ở cả hai) → `00_extract.sh <nhóm> [tên tarball]` nay bỏ thư mục gốc và giải vào `raw/<tên tarball>/` (`raw/cn_bids_one`, `raw/cn_bids_two`), tmux `adni:extract_cn`. So sánh 11 RID trùng trước khi gộp BIDS.
