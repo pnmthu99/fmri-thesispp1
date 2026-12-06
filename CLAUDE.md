@@ -29,5 +29,6 @@ Báo cáo: số xong/509, lỗi mới và nguyên nhân, QC theo nhóm (AD/MCI),
 ## Hàng đợi đang chạy (đợt AD + MCI, 509 subject)
 - `adni:fmriprep2`: `04_fmriprep.sh --list $WORK/selection/subjects_fmriprep.txt`, 10 job × 4 core. Đổi số job khi đang chạy: `pkill -USR1|-USR2 -u $(id -u) -x xargs`.
 - `adni:xcpd2`: `05_xcpd.sh --follow`, tự nhận subject vừa xong fMRIPrep.
+- `adni:mriqc_cn`: MRIQC cho 638 CN (`selection/subjects_cn.txt`), 3 job. Có nhiều xargs cùng lúc → đổi số job bằng `pkill -USR1 -u $(id -u) -f "xargs.*<tên script>"`, không dùng `-x xargs`.
 - Lưu ý: `--follow` nhớ subject đã chạy trong bộ nhớ. Chạy lại fMRIPrep cho subject đã có XCP-D thì phải tự chạy `bash 01_preprocess/05_xcpd.sh <sub>`.
 - Chạy lại subject lỗi: `04_fmriprep.sh --retry-failed` (hoặc `--list file`). FreeSurfer hỏng (file 0 byte) thì phải chạy lại từ đầu, không resume.
