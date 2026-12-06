@@ -138,3 +138,15 @@ r.to_csv(f2, index=False)
 print(f'\nAD đang có, lần chụp AD khác: {len(r)} lần, {r.RID.nunique()} người; '
       f'trung vị {r.months_from_selected.median()} tháng; ≤ 14 tháng: {int((r.months_from_selected <= 14).sum())}')
 print('→', f2)
+
+# ---------- Gộp AD: người mới + lần khác của AD đang có (1 file để tải 1 lần) ----------
+a_new = b[b.dx == 'AD'].assign(source='new_subject')
+a_old = r.assign(source='existing_followup', use='other')
+allad = pd.concat([a_new, a_old], ignore_index=True)
+front = ['source', 'RID', 'PTID', 'bids_subject', 'phase', 'scan_date', 'mri_viscode2', 'use', 'why_missing',
+         'selected_scan_date', 'months_from_selected']
+allad = allad[front + [c for c in allad.columns if c not in front]].sort_values(['source', 'RID', 'scan_date'])
+f3 = f'{OUT}/extra_scans_{stamp}_ad_all.csv'
+allad.to_csv(f3, index=False)
+print(f'AD gộp: {len(allad)} lần chụp, {allad.RID.nunique()} người '
+      f'({allad.source.value_counts().to_dict()}) → {f3}')
