@@ -171,6 +171,13 @@ Lưu ý cho giai đoạn feature: code MIND (github.com/isebenius/MIND) mới đ
 
 - **XCP-D dừng 2026-12-03 21:44 → 12-05 21:09**: lệnh `tmux kill-window` (không có `-t`) gửi vào `fmriprep-fix` đã đóng cửa sổ active `xcpd2` cùng vòng `--follow`. fMRIPrep không bị ảnh hưởng. Chạy lại `adni:xcpd2` (2 job) xử lý tồn đọng ~97 subject; `status.sh` nay cảnh báo khi vòng `--follow` không chạy.
 
+- **Kiểm tra lần khám + chẩn đoán (2026-12-06)**, `01_preprocess/03d_visit_dx.py` (bảng mới trong `tables/`: DXSUM, PTDEMOG, REGISTRY 05Dec2026, ADNIMERGE2 R package). JSON ẩn danh nên khớp ảnh với bảng Mayo `MRIQC_27Nov2026.csv` theo RID + SeriesNumber + giờ chụp (T1 lệch tới ~5 phút, BOLD < 2 phút); chẩn đoán = DXSUM gần ngày chụp BOLD nhất (≤ 180 ngày). Output `$WORK/audit/{visit_match,dx_check,cn_dx_check,extra_candidates}.tsv`.
+  - BOLD đã chọn: 489/509 ở lần sc/scmri (baseline), 1 m120, 19 có 2 ứng viên cùng series/giờ. T1 cùng ngày BOLD 506/509 (ngoại lệ: sub-10147 T1 sớm 2 tuần; **sub-2403 T1 muộn 7 tháng → chọn sai, cần chọn lại**; sub-2373 không thấy T1 trong bảng).
+  - Nhãn: AD 114/114 đúng. MCI 389/395 đúng; **sub-6863 là AD** (DXSUM bl, 40 ngày sau chụp); 5 subject không có chẩn đoán trong ±180 ngày (sub-2133, 2138, 2373, 2403, 6055). CN (theo RID, chưa giải nén): 634/638 là CN ở lần chụp sớm nhất, 4 không có chẩn đoán.
+  - CN: 2 tarball `cn_bids_one` (380 sub) + `cn_bids_two` (269 sub), đọc hết không lỗi, 11 sub trùng giữa 2 file → 638 RID, không trùng AD/MCI.
+  - Ứng viên tải thêm (RID chưa có, BOLD+T1 cùng ngày, chẩn đoán MCI/AD ở ≥1 lần chụp): 350 RID (lần sớm nhất: 84 AD, 266 MCI; 132 RID có ít nhất 1 lần chẩn đoán AD). 641 RID mới có BOLD+T1, 292 là CN.
+  - Tiên lượng (MCI đang có, 389): theo dõi ≥ 3 năm 147; chuyển AD trong 3 năm 46; chuyển AD bất kỳ lúc nào 74.
+
 Việc tiếp theo:
 1. Chốt 7 điểm review ở trên (chờ người dùng).
 2. (Đã bỏ) Xem bằng mắt MRIQC. Thay bằng xem báo cáo fMRIPrep của subject có vấn đề sau khi chạy.
