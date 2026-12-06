@@ -178,6 +178,8 @@ Lưu ý cho giai đoạn feature: code MIND (github.com/isebenius/MIND) mới đ
   - Ứng viên tải thêm (RID chưa có, BOLD+T1 cùng ngày, chẩn đoán MCI/AD ở ≥1 lần chụp): 350 RID (lần sớm nhất: 84 AD, 266 MCI; 132 RID có ít nhất 1 lần chẩn đoán AD). 641 RID mới có BOLD+T1, 292 là CN.
   - Tiên lượng (MCI đang có, 389): theo dõi ≥ 3 năm 147; chuyển AD trong 3 năm 46; chuyển AD bất kỳ lúc nào 74.
 
+- **Tải thêm AD/MCI (chốt 2026-12-06)**: lấy 350 RID mới (`01_preprocess/03e_export_extra.py` → `$WORK/exports/extra_scans_20261206.csv` + README, gửi khoinguyen). Mỗi người 1 lần chụp cho chẩn đoán (`use=diagnosis`, ưu tiên lần chụp lúc AD: 119 AD + 231 MCI), các lần khác (`use=other`, 653) cho tiên lượng/theo thời gian/độ nhạy. Ước tính sau QC ~200 AD / 580 MCI / 600 CN. Không cân bằng 3 nhóm bằng visit khác; model: nested CV chia theo RID + phân tầng, loss có trọng số theo nhóm, balanced accuracy/AUC/macro-F1, phân tích phụ trên tập ghép cặp tuổi/giới. Yêu cầu BIDS có `ses-`. 124/350 lần chẩn đoán có series tên "fcMRI" (chủ yếu ADNI3 Philips: hiện có 1, thêm 79) — có lẽ DB lab không gán raw_fMRI.
+
 Việc tiếp theo:
 1. Chốt 7 điểm review ở trên (chờ người dùng).
 2. (Đã bỏ) Xem bằng mắt MRIQC. Thay bằng xem báo cáo fMRIPrep của subject có vấn đề sau khi chạy.
