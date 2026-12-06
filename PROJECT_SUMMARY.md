@@ -180,6 +180,8 @@ Lưu ý cho giai đoạn feature: code MIND (github.com/isebenius/MIND) mới đ
 
 - **Tải thêm AD/MCI (chốt 2026-12-06)**: lấy 350 RID mới (`01_preprocess/03e_export_extra.py` → `$WORK/exports/extra_scans_20261206.csv` + README, gửi khoinguyen). Mỗi người 1 lần chụp cho chẩn đoán (`use=diagnosis`, ưu tiên lần chụp lúc AD: 119 AD + 231 MCI), các lần khác (`use=other`, 653) cho tiên lượng/theo thời gian/độ nhạy. Ước tính sau QC ~200 AD / 580 MCI / 600 CN. Không cân bằng 3 nhóm bằng visit khác; model: nested CV chia theo RID + phân tầng, loss có trọng số theo nhóm, balanced accuracy/AUC/macro-F1, phân tích phụ trên tập ghép cặp tuổi/giới. Yêu cầu BIDS có `ses-`. 124/350 lần chẩn đoán có series tên "fcMRI" (chủ yếu ADNI3 Philips: hiện có 1, thêm 79) — có lẽ DB lab không gán raw_fMRI.
 
+- **Lấy thêm lần chụp AD khác của AD đang có (chốt 2026-12-06, người dùng quyết định lấy hết)**: 114 lần chụp, 63 người, chẩn đoán lúc chụp vẫn AD (`$WORK/exports/extra_scans_20261206_ad_existing_followup.csv`; trung vị 12.8 tháng sau lần đang dùng, ≤ 14 tháng 71 lần, 4 lần đổi phase). Dùng cho chẩn đoán với: chia fold theo RID, trọng số 1/số lần chụp của người đó, tập test 1 lần/người (baseline) hoặc trung bình theo người; báo cáo cả phân tích chính 1 lần/người. Độ nhạy: giới hạn ≤ 14 tháng (cột `months_from_selected`). Cần BIDS có `ses-`, tarball riêng, chạy fMRIPrep riêng từng lần khám (không gộp T1 các lần).
+
 Việc tiếp theo:
 1. Chốt 7 điểm review ở trên (chờ người dùng).
 2. (Đã bỏ) Xem bằng mắt MRIQC. Thay bằng xem báo cáo fMRIPrep của subject có vấn đề sau khi chạy.

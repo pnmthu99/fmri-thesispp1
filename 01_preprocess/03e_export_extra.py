@@ -111,3 +111,30 @@ try:
 except Exception as e:
     print('(không ghi được xlsx:', e, ')')
 print('→', csv)
+
+# ---------- Phần 2: lần chụp AD khác của AD ĐANG CÓ (chốt 2026-12-06: lấy hết, tăng mẫu AD) ----------
+# Người đã có trong bộ hiện tại (dx_check.tsv: dx_at_scan = AD), các lần chụp BOLD + T1 khác ngày với lần
+# đang dùng mà chẩn đoán lúc chụp vẫn là AD. Dùng với chia fold theo RID, trọng số 1/số lần chụp,
+# tập test 1 lần/người. months_from_selected để sau này giới hạn (vd ≤ 14 tháng) khi làm độ nhạy.
+chk = pd.read_csv(f'{AUD}/dx_check.tsv', sep='\t')
+cur = chk[chk.dx_at_scan == 'AD'][['rid', 'sub', 'bold_date']]
+r = q[(q.SeriesType == 'BOLD') & q.RID.isin(cur.rid)].sort_values(['RID', 'StudyDate', 'SeriesTime'])
+r = (r.groupby(['RID', 'StudyDate'])
+     .agg(PTID=('ParticipantID', 'first'), phase=('MRIProtocolPhase', 'first'), mri_viscode2=('VISCODE2', 'first'),
+          bold_image_ids=('image_id', ';'.join), bold_series=('SeriesDescription', lambda s: ' | '.join(s)),
+          manufacturer=('ScannerManufacturer', 'first'), model=('ScannerModel', 'first'),
+          n_volumes=('NumberVolumes', 'first'))
+     .reset_index().join(t1, on=['RID', 'StudyDate'], how='inner'))
+r[['dx', 'dx_viscode2', 'dx_gap_days']] = [dx_at(a, s) for a, s in zip(r.RID, r.StudyDate)]
+r = r.merge(cur.rename(columns={'rid': 'RID', 'sub': 'bids_subject', 'bold_date': 'selected_scan_date'}), on='RID')
+r = r[(r.dx == 'AD') & (r.StudyDate != r.selected_scan_date)].copy()
+r['months_from_selected'] = ((pd.to_datetime(r.StudyDate) - pd.to_datetime(r.selected_scan_date)).dt.days / 30.44).round(1)
+r = r.rename(columns={'StudyDate': 'scan_date'})
+r = r[['RID', 'PTID', 'bids_subject', 'phase', 'scan_date', 'mri_viscode2', 'selected_scan_date', 'months_from_selected',
+       'dx', 'dx_viscode2', 'dx_gap_days', 'bold_image_ids', 'bold_series', 't1_image_ids', 't1_series',
+       'manufacturer', 'model', 'n_volumes']].sort_values(['RID', 'scan_date'])
+f2 = f'{OUT}/extra_scans_{stamp}_ad_existing_followup.csv'
+r.to_csv(f2, index=False)
+print(f'\nAD đang có, lần chụp AD khác: {len(r)} lần, {r.RID.nunique()} người; '
+      f'trung vị {r.months_from_selected.median()} tháng; ≤ 14 tháng: {int((r.months_from_selected <= 14).sum())}')
+print('→', f2)
