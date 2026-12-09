@@ -1,6 +1,8 @@
 """Bổ sung SliceTiming (và sửa TR sai) cho BOLD thiếu SliceTiming, từ bảng NFQ của ADNI.
 
-Cách dùng:  python3 01_preprocess/03c_slicetiming.py [--write]
+Cách dùng:  python3 01_preprocess/03c_slicetiming.py [--write] [--list FILE]
+  --list: danh sách subject (mặc định selection/subjects_fmriprep.txt); với --list, bảng tổng hợp ghi
+  vào slicetiming_fill_<tên>.tsv (vd --list selection/subjects_fmriprep_new.txt → slicetiming_fill_new.tsv)
   không --write: chỉ in kết quả đối chiếu; --write: ghi vào $WORK/bids (thay file, không sửa tại chỗ
   vì bids/ hard-link với raw/), bản JSON cũ lưu ở $WORK/audit/slicetiming_backup/, bảng tổng hợp
   $WORK/audit/slicetiming_fill.tsv.
@@ -61,7 +63,10 @@ for f in glob.glob(f'{W}/tables/MRINFQ_*.csv'):
         rows[r['RID']].append(dict(t='MRINFQ', date=r['StudyDate'], time=r['SeriesTime'], sn=r['SeriesNumber'],
                                    tr=float(r['RepetitionTime'] or 0) / 1000, st=norm(r['SliceTiming'] or 'x')))
 
-subs = [l.strip() for l in open(f'{W}/selection/subjects_fmriprep.txt') if l.strip()]
+LIST = sys.argv[sys.argv.index('--list') + 1] if '--list' in sys.argv else f'{W}/selection/subjects_fmriprep.txt'
+# bảng tổng hợp riêng cho mỗi danh sách (không ghi đè bảng của đợt AD/MCI)
+TAG = '' if '--list' not in sys.argv else '_' + os.path.basename(LIST).replace('.txt', '').replace('subjects_fmriprep_', '')
+subs = [l.strip() for l in open(LIST) if l.strip()]
 res = []
 for s in subs:
     for j in sorted(glob.glob(f'{BIDS}/{s}/func/*_bold.json')):
@@ -69,7 +74,9 @@ for s in subs:
         if 'SliceTiming' in d: continue
         nii = j.replace('.json', '.nii.gz'); n = nb.load(nii).shape[2]
         tr = float(d['RepetitionTime']); sn = d.get('SeriesNumber'); at = d.get('AcquisitionTime'); man = d['Manufacturer']
-        mb = (d.get('ParallelReductionFactorOutOfPlane') or d.get('MultibandAccelerationFactor') or 1) > 1
+        mb = ((d.get('ParallelReductionFactorOutOfPlane') or d.get('MultibandAccelerationFactor') or 1) > 1
+              # JSON có thể thiếu trường MB (vd sub-10046 Siemens "Axial MB rsfMRI", TR 0.607 s)
+              or ' MB ' in f" {d.get('SeriesDescription', '')} " or tr < 1.0)
         c = [r for r in rows.get(str(int(s[4:])), []) if r['st'] and len(r['st']) == n
              and (r['sn'] == str(sn) or (sn and sn >= 100 and r['sn'] == str(sn // 100)))]
         if at: c = [r for r in c if abs(sec(r['time']) - sec(at)) < 120]
@@ -81,6 +88,8 @@ for s in subs:
         elif c and all(r['st'] == c[0]['st'] for r in c) and max(c[0]['st']) < tr_new:
             kind, st = 'table', c[0]['st']
             src = '; '.join(f"{r['t']} {r['date']} {r['time']} SN{r['sn']}" for r in c[:3])
+        elif mb:
+            kind, src = 'none', f'{man} multiband không khớp bảng: quy luật đơn lát không áp dụng'
         elif man == 'Philips':
             kind, st, src = 'inferred', philips_rule(n, tr_new), f'Philips protocol rule ({len(c)} dòng bảng)'
         else:
@@ -110,7 +119,7 @@ if WRITE:
             tmp = nii + '.tmp.nii.gz'
             nb.Nifti1Image(img.dataobj, img.affine, hdr).to_filename(tmp); os.replace(tmp, nii)
         tmp = j + '.tmp'; json.dump(d, open(tmp, 'w'), indent=2); os.replace(tmp, j)   # thay file → bỏ hard link
-    with open(f'{AUD}/slicetiming_fill.tsv', 'w') as f:
+    with open(f'{AUD}/slicetiming_fill{TAG}.tsv', 'w') as f:
         f.write('sub\tfile\tmanufacturer\tn_slices\tmultiband\ttr_json\ttr_new\tkind\tsource\n')
         for r in res:
             f.write('\t'.join(str(r[k]) for k in ['sub', 'file', 'manufacturer', 'n_slices', 'multiband', 'tr_json', 'tr_new', 'kind', 'source']) + '\n')
