@@ -8,7 +8,10 @@ Cách dùng:  python3 01_preprocess/03b_select.py
   manifest.tsv       mỗi subject 1 dòng: ảnh được chọn hoặc lý do loại
   selection_detail.tsv  mọi ảnh của subject có > 1 T1/BOLD: CHỌN / bỏ + lý do
   qc_review.tsv      ảnh ĐƯỢC CHỌN mà có outlier → cần xem báo cáo MRIQC bằng mắt
-  subjects_fmriprep.txt  danh sách subject cho 04_fmriprep.sh --list
+  subjects_fmriprep.txt  danh sách subject cho 04_fmriprep.sh --list (chỉ ghi ở lần chọn đầu)
+  subjects_fmriprep_new.txt  subject mới chọn (chưa có trong frozen_selection.tsv)
+  frozen_selection.tsv   ảnh đã chọn ở lần đầu, giữ nguyên ở các lần chạy sau (tạo từ manifest cũ)
+  frozen_diff.tsv        subject giữ nguyên mà quy tắc với ngưỡng mới sẽ chọn ảnh khác
   report.txt
   $WORK/filters/<sub>.json   --bids-filter-file cho fMRIPrep
 
@@ -127,6 +130,27 @@ def main():
         ["participant_id", "n_severe", "duration_min", "fd_mean"], ascending=[True, True, False, True])
     best_t1 = t1c.groupby("participant_id").head(1).set_index("participant_id")
     best_bo = boc.groupby("participant_id").head(1).set_index("participant_id")
+
+    # ---------- giữ nguyên subject đã chọn (quy tắc 6: không chọn lại khi thêm dữ liệu) ----------
+    # Ngưỡng outlier tính lại trên toàn bộ dữ liệu; subject đã có trong frozen_selection.tsv giữ ảnh cũ
+    # (fMRIPrep đã/đang chạy với ảnh đó), chỉ ghi lại nếu quy tắc với ngưỡng mới sẽ chọn ảnh khác.
+    frozen_f = OUT / "frozen_selection.tsv"
+    if not frozen_f.exists() and (OUT / "manifest.tsv").exists():
+        old = pd.read_csv(OUT / "manifest.tsv", sep="\t")
+        old[old.status == "selected"][["participant_id", "T1w", "bold"]].to_csv(frozen_f, sep="\t", index=False)
+    frozen = pd.read_csv(frozen_f, sep="\t").set_index("participant_id") if frozen_f.exists() else pd.DataFrame()
+    diff = []
+    for sub, fr in frozen.iterrows():
+        for kind, best, df, col in (("T1w", best_t1, t1, "T1w"), ("bold", best_bo, bo, "bold")):
+            new_file = best.loc[sub, "file"] if sub in best.index else None
+            if new_file != fr[col]:
+                diff.append({"participant_id": sub, "kind": kind, "frozen": fr[col], "new_rule": new_file})
+            row = df[df.file == fr[col]]
+            if row.empty:
+                raise SystemExit(f"{sub}: ảnh đã chọn {fr[col]} không còn trong inventory")
+            best.loc[sub] = row.iloc[0].drop("participant_id")
+    pd.DataFrame(diff, columns=["participant_id", "kind", "frozen", "new_rule"]).to_csv(
+        OUT / "frozen_diff.tsv", sep="\t", index=False)
     n_t1 = t1.groupby("participant_id").size()
     n_bo = bo.groupby("participant_id").size()
 
@@ -195,15 +219,22 @@ def main():
                      bold_TR=b.RepetitionTime, bold_vols=int(b.n_vols), bold_min=round(b.duration_min, 2),
                      fd_mean=round(b.fd_mean, 4), bold_outliers=b.outlier_iqms, bold_n_severe=int(b.n_severe),
                      selection_needed=bool(r["n_T1w"] > 1 or n_bo.get(sub, 0) > 1))
-            et, eb = entities(a.file), entities(b.file)
-            filt = {"t1w": {"datatype": "anat", "suffix": "T1w", **et},
-                    "bold": {"datatype": "func", "suffix": "bold", "task": "rest", **eb}}
-            (FILTERS / f"{sub}.json").write_text(json.dumps(filt, indent=2) + "\n")
+            r["frozen"] = sub in frozen.index
+            if not r["frozen"]:   # filter của subject đã chọn không ghi lại (fMRIPrep có thể đang đọc)
+                et, eb = entities(a.file), entities(b.file)
+                filt = {"t1w": {"datatype": "anat", "suffix": "T1w", **et},
+                        "bold": {"datatype": "func", "suffix": "bold", "task": "rest", **eb}}
+                (FILTERS / f"{sub}.json").write_text(json.dumps(filt, indent=2) + "\n")
         rows.append(r)
     man = pd.DataFrame(rows)
     man.to_csv(OUT / "manifest.tsv", sep="\t", index=False)
     sel = man[man.status == "selected"]
-    sel.participant_id.to_csv(OUT / "subjects_fmriprep.txt", index=False, header=False)
+    # subjects_fmriprep.txt (đợt đầu) giữ nguyên; subject mới chọn ghi vào file riêng
+    new_sel = sel[~sel.frozen.astype(bool)]
+    if frozen.empty:
+        sel.participant_id.to_csv(OUT / "subjects_fmriprep.txt", index=False, header=False)
+    else:
+        new_sel.participant_id.to_csv(OUT / "subjects_fmriprep_new.txt", index=False, header=False)
 
     review = sel[(sel.T1w_outliers.fillna("") != "") | (sel.bold_outliers.fillna("") != "")]
     review = review.assign(severe=(review.T1w_n_severe + review.bold_n_severe) > 0)
@@ -216,7 +247,10 @@ def main():
     man["group"] = man.participant_id.map(lab)
     review = review.assign(group=review.participant_id.map(lab))
     L = []
-    L.append(f"Subject: {len(man)}   chọn được: {len(sel)}   loại: {(man.status == 'excluded').sum()}\n")
+    L.append(f"Subject: {len(man)}   chọn được: {len(sel)}   loại: {(man.status == 'excluded').sum()}")
+    L.append(f"Giữ nguyên lựa chọn cũ (frozen_selection.tsv): {len(frozen)}   mới chọn: {len(new_sel)}   "
+             f"subject giữ nguyên mà ngưỡng mới sẽ chọn ảnh khác: {len({d['participant_id'] for d in diff})} "
+             f"({len(diff)} ảnh, xem frozen_diff.tsv)\n")
     L.append("== Trạng thái theo nhóm\n" + pd.crosstab(man.status, man.group, margins=True).to_string() + "\n")
     L.append("== Lý do loại\n" + man[man.status == "excluded"][["participant_id", "group", "reason"]].to_string(index=False) + "\n")
     L.append("== Ảnh đánh dấu outlier (ảnh có IQM, BOLD >= 4.5 phút), theo lớp protocol")
