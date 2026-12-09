@@ -30,5 +30,6 @@ Báo cáo: số xong/509, lỗi mới và nguyên nhân, QC theo nhóm (AD/MCI),
 - `adni:fmriprep2`: `04_fmriprep.sh --list $WORK/selection/subjects_fmriprep.txt`, 10 job × 4 core. Đổi số job khi đang chạy: `pkill -USR1|-USR2 -u $(id -u) -x xargs`.
 - `adni:xcpd2`: `05_xcpd.sh --follow`, tự nhận subject vừa xong fMRIPrep.
 - `adni:fmriprep_cn`: `04b_fill_queue.sh` (log `logs/fmriprep/_fill_queue.log`): khi hàng đợi AD/MCI hết subject chờ, lấp từng slot trống bằng CN (`selection/subjects_fmriprep_new.txt`, 636), tổng container fMRIPrep ≤ số trong `logs/fmriprep/_max_jobs` (8; đổi số job = ghi số mới vào file). Tự mở lại XCP-D `--follow` ở `adni:xcpd3` nếu vòng cũ đã dừng. Hàng AD/MCI (xargs) đổi số job bằng `kill -USR1|-USR2 <pid>` (`pgrep -af xargs`).
+- `adni:features`: `02_features/02_mind.sh --follow` (MIND_JOBS=2, mỗi job 1 core): 30 phút/lần chạy `01_fc_alff.py` (gom FC/ALFF/ReHo từ XCP-D) và tính MIND cho subject mới xong fMRIPrep; log `logs/mind/`. Output `$WORK/features/`.
 - Lưu ý: `--follow` nhớ subject đã chạy trong bộ nhớ. Chạy lại fMRIPrep cho subject đã có XCP-D thì phải tự chạy `bash 01_preprocess/05_xcpd.sh <sub>`.
 - Chạy lại subject lỗi: `04_fmriprep.sh --retry-failed` (hoặc `--list file`). FreeSurfer hỏng (file 0 byte) thì phải chạy lại từ đầu, không resume.
