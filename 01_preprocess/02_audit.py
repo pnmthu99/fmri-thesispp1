@@ -67,7 +67,11 @@ def row_for(nii: Path):
         tr = meta.get("RepetitionTime") or (zooms[3] if len(zooms) > 3 else None)
         r["n_vols"] = nvol
         r["duration_min"] = round(nvol * tr / 60, 2) if tr else None
-        r["multiband"] = (meta.get("MultibandAccelerationFactor") or 1) > 1
+        # Philips không ghi MultibandAccelerationFactor (dùng ParallelReductionFactorOutOfPlane); một số
+        # Siemens MB thiếu cả hai trường (vd sub-10046 "Axial MB rsfMRI", TR 0.607 s). Cùng quy tắc với 03c.
+        r["multiband"] = bool(
+            (meta.get("MultibandAccelerationFactor") or meta.get("ParallelReductionFactorOutOfPlane") or 1) > 1
+            or " MB " in f" {meta.get('SeriesDescription', '')} " or (tr and tr < 1.0))
         r["has_TotalReadoutTime"] = meta.get("TotalReadoutTime") is not None
     return r
 
