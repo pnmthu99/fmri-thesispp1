@@ -11,7 +11,9 @@ import csv, glob, json, os
 
 W = '/home/thupnm/thupnm-wp/adni_work'
 X, L = f'{W}/derivatives/xcp_d', f'{W}/logs/xcp_d'
-subs = [l.strip() for l in open(f'{W}/selection/subjects_fmriprep.txt') if l.strip()]
+# đợt AD/MCI + đợt CN (03b có freeze ghi danh sách mới vào subjects_fmriprep_new.txt)
+subs = list(dict.fromkeys(l.strip() for f in ['subjects_fmriprep.txt', 'subjects_fmriprep_new.txt']
+                          if os.path.isfile(f'{W}/selection/{f}') for l in open(f'{W}/selection/{f}') if l.strip()))
 grp = {r['participant_id']: r['group'] for r in csv.DictReader(open(f'{W}/tables/group_labels.tsv'), delimiter='\t')}
 man = {r['participant_id']: r for r in csv.DictReader(open(f'{W}/selection/manifest.tsv'), delimiter='\t')}
 
@@ -50,7 +52,7 @@ with open(f'{W}/qc/xcpd_qc.tsv', 'w', newline='') as f:
 
 done = [r for r in rows if r['status'] in ('done', 'excluded_lt_min_time')]
 print(f"{len(subs)} subject: " + ', '.join(f"{k}={sum(r['status'] == k for r in rows)}" for k in ['done', 'excluded_lt_min_time', 'failed', 'pending']))
-for g in ['ad', 'mci']:
+for g in ['cn', 'mci', 'ad']:
     dg = [r for r in done if r['group'] == g]
     print(f"  {g}: đã xử lý {len(dg)}; đạt chính (≤30%, ≥180 s) {sum(r['pass_main'] for r in dg)}, "
           f"≥240 s {sum(r['pass_240s'] for r in dg)}, ≥5 phút {sum(r['pass_5min'] for r in dg)}")
