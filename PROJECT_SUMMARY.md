@@ -188,14 +188,17 @@ Lưu ý cho giai đoạn feature: code MIND (github.com/isebenius/MIND) mới đ
   - **fMRIPrep CN xếp nối tiếp (2026-12-09 22:10)**: AD/MCI tăng lại 8 job; tmux `adni:fmriprep_cn` chạy `01_preprocess/04b_fill_queue.sh subjects_fmriprep_new.txt subjects_fmriprep.txt`: khi AD/MCI hết subject chờ thì mỗi slot trống được lấp bằng 1 CN, tổng container ≤ `logs/fmriprep/_max_jobs` (8) → không slot trống lúc chuyển đợt, và luôn có container fMRIPrep nên `05_xcpd.sh --follow` không tự dừng (vẫn có guard mở lại ở `adni:xcpd3`). 636 CN ~3 tuần (xong khoảng đầu 1/2027), thêm ~700 GB.
   - Máy dùng chung (2026-12-09): đồng nghiệp cần CPU cho app → fMRIPrep giảm 10 → 7 job (`kill -USR1/-USR2 <pid xargs>`; `pkill -x xargs` không khớp được). App đó đo được chỉ ~0.05 core trung bình.
 
-Việc tiếp theo:
-1. Chốt 7 điểm review ở trên (chờ người dùng).
-2. (Đã bỏ) Xem bằng mắt MRIQC. Thay bằng xem báo cáo fMRIPrep của subject có vấn đề sau khi chạy.
-3. Chọn tài nguyên fMRIPrep từ lần chạy thử, pilot 10–20 subject phủ Siemens/GE/Philips/multiband.
-4. Viết runner nối fMRIPrep → XCP-D tự động theo từng subject.
-5. CN: khi có bản final → `00_extract cn` → `01_merge cn` → audit → MRIQC → chạy lại `03b_select.py` (tính lại ngưỡng outlier trên toàn bộ).
-6. Lấy tuổi, giới (ADNIMERGE theo RID). Báo khoinguyen chuyển đổi lại sub-6264.
-7. (Hoãn đến khi có đợt bổ sung AD/MCI) Sửa `00_extract.sh` nhận tên tarball tùy ý (vd `ad_bids_batch2.tar.gz`) và `01_merge_bids.sh` tách nhãn nhóm khỏi tên thư mục; báo ra subject đã có mà đợt mới thêm ảnh (hiện bị bỏ qua lặng lẽ) để chọn ảnh/chạy lại. Đợt mới nên là tarball riêng chỉ chứa subject mới.
+Việc tiếp theo (cập nhật 2026-12-11; preprocess CN dự kiến xong ~24–25/12, features tự tính theo):
+A. Trong lúc chờ CN:
+  1. Ma trận khoảng cách giữa 200 parcel (Euclid giữa tâm parcel, MNI): tính 1 lần cho atlas (biến của Aim 1).
+  2. Script gom dữ liệu: FC/MIND/ALFF + `qc/qc_final.tsv` → 1 file dataset theo bộ lọc (pass_all, …).
+  3. Code normative model (Aim 1): Ridge/MLP theo cạnh, cross-fitting 5 fold, residual chuẩn hóa, ComBat (protocol) fit trong fold; chạy thử trên CN đã có để gỡ lỗi.
+  4. OASIS (validation ngoài): đăng ký/tải sớm vì mất thời gian. Hỏi khoinguyen: đợt AD/MCI bổ sung (350 RID), sub-6264, sub-10042/10244.
+B. Khi CN xong: chạy lại 05c + 03_qc_final; chốt ngưỡng Euler + xem bằng mắt (sub-6746 trước); kiểm tra tỉ lệ thiếu parcel ở CN → quyết định fallback; chốt mẫu, flowchart, Table 1; kiểm tra batch effect FC/MIND theo protocol trước/sau ComBat.
+C. Aim 1: fit normative trên CN pass_all, đánh giá (R² theo cạnh), residual cho MCI/AD, kiểm tra AD lệch nhiều hơn MCI.
+D. Aim 2: Graph Transformer + baseline (LR, SVM, XGBoost, GCN, GAT, BrainNetCNN), nested CV; normative + ComBat phải fit lại trong mỗi training fold (tránh rò rỉ). Ablation FC / FC+MIND / FC+MIND+residual.
+E. Aim 3 diễn giải; validation OASIS.
+(Hoãn đến khi có đợt bổ sung AD/MCI) Sửa `00_extract.sh` nhận tên tarball tùy ý và `01_merge_bids.sh` tách nhãn nhóm khỏi tên thư mục.
 
 Lưu ý dữ liệu ADNI: Claude chỉ đọc metadata (tên file, JSON, bảng), không đọc nội dung ảnh.
 
